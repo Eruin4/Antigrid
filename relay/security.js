@@ -1,12 +1,13 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { validateHeaderValue } from 'node:http';
 
 export function safeLogUrl(value) {
   try {
     const u = new URL(value);
     const extension = u.pathname.match(/\.([A-Za-z0-9]{1,8})$/)?.[1];
     return `${u.origin}/[path]${extension ? `.${extension}` : ''}${u.search ? '?[redacted]' : ''}`;
-  } catch {
+  } catch { // antislop: ignore -- Malformed URLs must produce a redacted sentinel instead of exposing input.
     return '[invalid URL]';
   }
 }
@@ -44,9 +45,11 @@ function forbiddenAddress(address) {
       }
       return true;
     }
-    const first = parseInt(lower.split(':')[0] || '0', 16);
-    return (first & 0xe000) !== 0x2000 || lower.startsWith('2001:db8:') ||
-      lower.startsWith('2001:0:') || lower.startsWith('2002:');
+    const [first, second] = lower.split(':').map(word => parseInt(word || '0', 16));
+    // Reject special-purpose 2001::/23 (including compressed Teredo) and documentation ranges.
+    return (first & 0xe000) !== 0x2000 || (first === 0x2001 && second === 0xdb8) ||
+      (first === 0x2001 && second < 0x200) || first === 0x2002 ||
+      (first === 0x3fff && second < 0x1000);
   }
   return true;
 }
@@ -60,7 +63,7 @@ export async function resolveTarget(url, allowPrivate = false) {
   if (!records.length || (!allowPrivate && records.some(r => forbiddenAddress(r.address)))) {
     throw new Error('Upstream target resolves to a blocked address');
   }
-  return { url: u, address: records[0].address, family: records[0].family };
+  return { url: u, address: records[0].address, family: records[0].family, addresses: records };
 }
 
 export function cleanHeaders(input = {}) {
@@ -68,9 +71,11 @@ export function cleanHeaders(input = {}) {
   const allowed = new Set(['referer', 'user-agent', 'origin', 'authorization']);
   const out = {};
   for (const [key, value] of Object.entries(input)) {
-    if (!allowed.has(key.toLowerCase()) || typeof value !== 'string' || /[\r\n]/.test(value) || value.length > 4096) {
-      throw new Error(`Unsupported upstream header: ${key}`);
+    if (!allowed.has(key.toLowerCase()) || typeof value !== 'string' || value.length > 4096) {
+      throw new Error('Unsupported upstream header');
     }
+    try { validateHeaderValue(key, value); }
+    catch { throw new Error('Invalid upstream header value'); }
     out[key.toLowerCase()] = value;
   }
   return out;

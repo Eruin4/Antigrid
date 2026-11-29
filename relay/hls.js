@@ -10,7 +10,7 @@ export function rewriteManifest(text, baseUrl, register, inherited = {}) {
   if (!text.trimStart().startsWith('#EXTM3U')) {
     throw new Error('Upstream response is not an HLS manifest');
   }
-  const variables = { ...inherited };
+  const variables = Object.assign(Object.create(null), inherited);
   const expand = value => value.replace(/\{\$([^}]+)\}/g, (_, name) => {
     if (!(name in variables)) throw new Error(`Undefined HLS variable: ${name}`);
     return variables[name];

@@ -28,7 +28,8 @@ export function createRelay(options = {}) {
     publicBaseUrl: options.publicBaseUrl ?? 'http://127.0.0.1:8080',
     log: options.log ?? ((event, detail = {}) => console.log(JSON.stringify({ time: new Date().toISOString(), event, ...detail })))
   };
-  if (config.idleMs < 100 || config.cleanupMs < 10) throw new Error('Invalid cleanup interval');
+  if (!Number.isFinite(config.idleMs) || !Number.isFinite(config.cleanupMs) ||
+      config.idleMs < 100 || config.cleanupMs < 10) throw new Error('Invalid cleanup interval');
   const sessions = new Map();
   const metrics = { activeDownstreamRequests: 0, activeUpstreamRequests: 0, bytesReceived: 0, bytesSent: 0 };
 
@@ -74,7 +75,7 @@ export function createRelay(options = {}) {
     for (let redirects = 0; redirects <= 5; redirects++) {
       const target = await resolveTarget(url, config.allowPrivateUpstream);
       const headers = { ...session.headers, 'accept-encoding': 'identity' };
-      if (new URL(initialUrl).origin !== target.url.origin) delete headers.authorization;
+      if (new URL(session.upstreamUrl).origin !== target.url.origin) delete headers.authorization;
       if (downstreamRange) headers.range = downstreamRange;
       metrics.activeUpstreamRequests++;
       config.log('upstream_started', { session_id: session.id, url: safeLogUrl(url) });
@@ -88,11 +89,15 @@ export function createRelay(options = {}) {
               ? (playlist ? session.playlistHttpsAgent : session.httpsAgent)
               : (playlist ? session.playlistHttpAgent : session.httpAgent),
             lookup: (_host, opts, callback) => opts.all
-              ? callback(null, [{ address: target.address, family: target.family }])
+              ? callback(null, target.addresses)
               : callback(null, target.address, target.family),
             timeout: 15_000
           }, resolve);
           request.on('error', reject);
+          request.on('upgrade', (_response, socket) => {
+            socket.destroy();
+            reject(new Error('Upstream protocol upgrade is unsupported'));
+          });
           request.on('timeout', () => request.destroy(new Error('Upstream timeout')));
           request.end();
         });
@@ -104,9 +109,8 @@ export function createRelay(options = {}) {
         throw error;
       }
       if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
-        const next = new URL(response.headers.location, url).href;
         response.destroy();
-        url = next;
+        url = new URL(response.headers.location, url).href;
         continue;
       }
       return { response, finalUrl: url };
@@ -169,7 +173,7 @@ export function createRelay(options = {}) {
           rewritten = rewriteManifest(Buffer.concat(chunks).toString('utf8'), result.finalUrl,
             (value, inherited, hint) => register(session, value, inherited, hint), variables);
         } catch (error) {
-          config.log('manifest_rewrite_error', { session_id: session.id, message: error.message, url: safeLogUrl(result.finalUrl) });
+          config.log('manifest_rewrite_error', { session_id: session.id, url: safeLogUrl(result.finalUrl) });
           throw error;
         }
         const body = Buffer.from(rewritten);
@@ -199,8 +203,8 @@ export function createRelay(options = {}) {
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        config.log('relay_error', { session_id: session.id, message: error.message, url: safeLogUrl(url) });
-        if (!res.headersSent) json(res, 502, { error: error.message });
+        config.log('relay_error', { session_id: session.id, url: safeLogUrl(url) });
+        if (!res.headersSent) json(res, 502, { error: 'Upstream request or manifest processing failed' });
         else res.destroy();
       }
     } finally {
@@ -246,6 +250,9 @@ export function createRelay(options = {}) {
         let input;
         try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
         catch { json(res, 400, { error: 'Invalid JSON' }); return; }
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+          json(res, 400, { error: 'Session input must be an object' }); return;
+        }
         const upstreamUrl = validUrl(input.upstream_url).href;
         await resolveTarget(upstreamUrl, config.allowPrivateUpstream);
         const headers = cleanHeaders(input.headers);
