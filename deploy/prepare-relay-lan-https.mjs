@@ -8,7 +8,7 @@ const runtime = new URL('../.runtime/', import.meta.url);
 const { apiToken } = JSON.parse(await readFile(new URL('control.json', runtime), 'utf8'));
 const ca = await readFile(new URL('tls/server.crt', runtime));
 const healthy = () => new Promise(resolve => {
-  const request = https.get('https://192.168.0.3:18082/debug/status', {
+  const request = https.get('https://192.168.0.5:18082/debug/status', {
     ca, headers: { Authorization: `Bearer ${apiToken}` }, timeout: 1000
   }, response => {
     let body = '';
@@ -26,10 +26,16 @@ const healthy = () => new Promise(resolve => {
 if (await healthy()) console.log('Antigrid LAN HTTPS relay is already running.');
 else {
   const run = promisify(execFile);
-  const managed = process.platform === 'linux' && await run('systemctl', ['--user', 'is-enabled', 'antigrid-relay.service'])
+  const unit = 'antigrid-relay.service';
+  const systemManaged = process.platform === 'linux' && await run('systemctl', ['is-enabled', unit])
     .then(result => result.stdout.trim() === 'enabled', () => false);
+  const userManaged = !systemManaged && process.platform === 'linux' && await run('systemctl', ['--user', 'is-enabled', unit])
+    .then(result => result.stdout.trim() === 'enabled', () => false);
+  const managed = systemManaged || userManaged;
   if (managed) {
-    await run('systemctl', ['--user', 'start', 'antigrid-relay.service']);
+    const args = [...(systemManaged ? [] : ['--user']), 'start', unit];
+    if (systemManaged && process.getuid() !== 0) await run('sudo', ['-n', 'systemctl', ...args]);
+    else await run('systemctl', args);
   } else {
     const log = await open(new URL('relay-lan-https.log', runtime), 'a', 0o600);
     const child = spawn(process.execPath, [fileURLToPath(new URL('run-relay-lan-https.mjs', import.meta.url))], {
@@ -41,7 +47,7 @@ else {
   let ready = false;
   for (let i = 0; i < 20; i++) { if (await healthy()) { ready = true; break; } await new Promise(resolve => setTimeout(resolve, 250)); }
   if (!ready) throw new Error(managed
-    ? 'LAN HTTPS relay failed to start. Check journalctl --user -u antigrid-relay.service on the server.'
+    ? `LAN HTTPS relay failed to start. Check journalctl ${userManaged ? '--user ' : ''}-u antigrid-relay.service on the server.`
     : 'LAN HTTPS relay failed to start. Check .runtime/relay-lan-https.log on the server.');
   console.log('Antigrid LAN HTTPS relay started.');
 }

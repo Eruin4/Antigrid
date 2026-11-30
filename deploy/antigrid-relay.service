@@ -1,14 +1,21 @@
 [Unit]
-Description=Antigrid LAN HTTPS relay
+Description=Antigrid LAN HTTPS relay (miniPC)
+Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=simple
+User=eruin
+Group=eruin
 WorkingDirectory=/home/eruin/project/antigrid
-ExecStart=/home/eruin/.local/bin/node /home/eruin/project/antigrid/deploy/run-relay-lan-https.mjs
-Restart=always
+ExecStart=/usr/bin/node /home/eruin/project/antigrid/deploy/run-relay-lan-https.mjs
+Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
