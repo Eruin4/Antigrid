@@ -23,7 +23,7 @@ async function waitFor(check, ms = 1500) {
   }
   throw new Error('Condition did not become true');
 }
-async function setup(t, { idleMs = 500, allowPrivateUpstream = true, fixture } = {}) {
+async function setup(t, { idleMs = 500, allowPrivateUpstream = true, maxResources, resourceTtlMs, fixture } = {}) {
   const events = [];
   const upstream = http.createServer(fixture || ((req, res) => {
     if (req.url === '/master.m3u8') {
@@ -40,7 +40,7 @@ async function setup(t, { idleMs = 500, allowPrivateUpstream = true, fixture } =
     else { res.writeHead(404); res.end(); }
   }));
   const upstreamBase = await listen(upstream);
-  const relay = createRelay({ idleMs, cleanupMs: 20, allowPrivateUpstream,
+  const relay = createRelay({ idleMs, cleanupMs: 20, allowPrivateUpstream, maxResources, resourceTtlMs,
     publicBaseUrl: 'http://127.0.0.1:0', log: (event, detail) => events.push({ event, detail }) });
   const relayBase = await listen(relay);
   t.after(async () => { await close(relay); await close(upstream); });
@@ -87,6 +87,68 @@ test('session creation has no upstream traffic; direct media playlist and variab
   assert.doesNotMatch(playlist, /auth=abc|\{\$auth\}/);
   const segment = playlist.split('\n').find(line => line.startsWith('/session/'));
   assert.equal(await (await fetch(`${env.relayBase}${segment}`)).text(), 'authorized segment');
+});
+
+test('sequential HLS requests reuse separate playlist and media connections until the session ends', async t => {
+  const env = await setup(t);
+  let connections = 0;
+  env.upstream.on('connection', () => { connections++; });
+  const { body } = await env.create();
+  const masterUrl = `${env.relayBase}/session/${body.session_id}/master.m3u8`;
+  const master = await (await fetch(masterUrl)).text();
+  const variantUrl = master.split('\n').find(line => line.startsWith('/session/'));
+  const variant = await (await fetch(`${env.relayBase}${variantUrl}`)).text();
+  const segmentUrl = variant.split('\n').find(line => line.startsWith('/session/'));
+  assert.equal(await (await fetch(`${env.relayBase}${segmentUrl}`)).text(), 'segment bytes');
+  assert.equal(await (await fetch(`${env.relayBase}${segmentUrl}`)).text(), 'segment bytes');
+  assert.equal(connections, 2);
+  assert.equal((await fetch(`${env.relayBase}/api/session/${body.session_id}`, { method: 'DELETE' })).status, 204);
+  await waitFor(async () => (await env.status()).active_upstream_requests === 0);
+});
+
+test('blocking playlist reloads cannot exhaust media connections', async t => {
+  const env = await setup(t, { idleMs: 5000, fixture: (req, res) => {
+    if (req.url.includes('_HLS_msn')) return;
+    if (req.url === '/master.m3u8') res.end('#EXTM3U\n#EXTINF:1,\nsegment.ts\n');
+    else res.end('ready media');
+  } });
+  const { body } = await env.create();
+  const masterUrl = `${env.relayBase}/session/${body.session_id}/master.m3u8`;
+  const playlist = await (await fetch(masterUrl)).text();
+  const segment = playlist.split('\n').find(line => line.startsWith('/session/'));
+  const controller = new AbortController();
+  const reloads = Array.from({ length: 8 }, (_, i) =>
+    fetch(`${masterUrl}?_HLS_msn=${i}`, { signal: controller.signal }).catch(() => {}));
+  try {
+    await waitFor(async () => (await env.status()).active_downstream_requests === 8);
+    const response = await fetch(`${env.relayBase}${segment}`, { signal: AbortSignal.timeout(1000) });
+    assert.equal(await response.text(), 'ready media');
+  } finally {
+    controller.abort();
+    await Promise.all(reloads);
+    await waitFor(async () => (await env.status()).active_upstream_requests === 0);
+  }
+});
+
+test('old live resource tokens expire before the session resource limit is reached', async t => {
+  let sequence = 0;
+  const env = await setup(t, { maxResources: 2, resourceTtlMs: 20, fixture: (req, res) => {
+    if (req.url === '/master.m3u8') {
+      const n = ++sequence;
+      res.end(`#EXTM3U\n#EXTINF:1,\npart-${n}-a.ts\n#EXTINF:1,\npart-${n}-b.ts\n`);
+    } else res.end('part');
+  } });
+  const { body } = await env.create();
+  const masterUrl = `${env.relayBase}/session/${body.session_id}/master.m3u8`;
+  const first = await (await fetch(masterUrl)).text();
+  const oldUrl = first.split('\n').find(line => line.startsWith('/session/'));
+  await delay(30);
+  const secondResponse = await fetch(masterUrl);
+  assert.equal(secondResponse.status, 200);
+  const second = await secondResponse.text();
+  const latestUrl = second.split('\n').find(line => line.startsWith('/session/'));
+  assert.equal((await fetch(`${env.relayBase}${oldUrl}`)).status, 404);
+  assert.equal(await (await fetch(`${env.relayBase}${latestUrl}`)).text(), 'part');
 });
 
 test('session URL cannot be used as an arbitrary proxy, and private targets are denied by default', async t => {
@@ -227,6 +289,18 @@ test('authorization query values and upstream paths are absent from logs', async
   assert.doesNotMatch(JSON.stringify(env.events), new RegExp(secret));
   assert.doesNotMatch(JSON.stringify(env.events), /missing\.m3u8/);
   assert.match(JSON.stringify(env.events), /\?\[redacted\]/);
+});
+
+test('upstream HTTP failures report status without revealing signed resource URLs', async t => {
+  const secret = 'private-stream-signature';
+  const env = await setup(t, { fixture: (_req, res) => { res.writeHead(403); res.end(); } });
+  const { body } = await env.create(`${env.upstreamBase}/master.m3u8?token=${secret}`);
+  const response = await fetch(`${env.relayBase}/session/${body.session_id}/master.m3u8`);
+  assert.equal(response.status, 502);
+  const failure = env.events.find(e => e.event === 'upstream_http_error');
+  assert.equal(failure?.detail.status, 403);
+  assert.equal(failure?.detail.resource, 'playlist');
+  assert.doesNotMatch(JSON.stringify(env.events), new RegExp(secret));
 });
 
 test('ffprobe and ffmpeg consume a real relayed HLS stream', async t => {

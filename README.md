@@ -1,6 +1,12 @@
 # Antigrid HLS relay
 
-Standalone, dependency-free Node.js 22+ HTTP/HLS relay. It fetches manifests and media only when a client requests them. It does not decode, transcode, or use a GPU. The `chzzk/` directory is reserved for a later integration; this phase has no CHZZK-specific code or browser extension.
+Standalone Node.js 22+ HLS relay. The relay uses Node built-ins, fetches manifests and media only when a client requests them, and does not decode, transcode, or use a GPU. The Windows Chrome extension in `extension/` uses bundled HLS.js and connects directly to the Linux relay at `https://192.168.0.5:18082` over the LAN. SSH is used only to start the relay and copy its configuration. See [메인 PC 설치와 사용법](MAIN-PC.md) and [verification results](VERIFICATION.md).
+
+## Deployment layout
+
+- `192.168.0.3:/home/eruin/project/minipc/antigrid` holds the development project, tests, and the installable Chrome extension.
+- `192.168.0.5:/home/eruin/project/antigrid` runs `antigrid-relay.service`. Its running relay code is the source for the relay files in both copies.
+- The Windows PC uses the bundled `extension/` and connects directly to `192.168.0.5:18082`. The server certificate is `relay-server.crt`; the relay private key and client credentials are managed separately.
 
 ## Run
 
@@ -32,7 +38,7 @@ curl -sS -X POST http://127.0.0.1:8080/api/session \
 
 The JSON response has `session_id` and `playback_url`. Use the playback URL with `curl`, `ffprobe`, or `ffmpeg`; delete the session with `DELETE /api/session/{session_id}`. `GET /debug/status` reports active sessions, active requests, and cumulative bytes. If `RELAY_API_TOKEN` is set, send `Authorization: Bearer <token>` to create/delete/status requests. Playback URLs are unguessable capabilities, so keep them private. The session API accepts optional `headers` limited to `Referer`, `User-Agent`, `Origin`, and `Authorization`; cookies are rejected. Authorization is removed on cross-origin redirects.
 
-## API contract for a future Chrome client
+## API contract for Chrome clients
 
 Create a session with `POST /api/session`, `Content-Type: application/json`, and a JSON object containing `upstream_url` (required absolute HTTP(S) HLS URL) and `headers` (optional allowlisted upstream headers). Example:
 
@@ -62,6 +68,6 @@ npm test
 
 The tests start local HTTP fixtures, so they need permission to open loopback sockets. They cover master and nested playlists, relative URLs, URI attributes, extensionless playlists through redirects, range requests, SSRF restrictions, log redaction, cancellation, deletion, process termination, idle expiry, and actual `ffprobe`/`ffmpeg` consumption of a generated HLS stream. FFmpeg is a test client only. During manual playback, inspect `GET /debug/status`; after stopping or deleting the client, `active_upstream_requests` and `active_downstream_requests` should become zero. After the idle timeout, `active_sessions` should also become zero. `ss -tpn` can confirm no remaining media connections.
 
-This relay has **not** been tested against a CHZZK playback URL. On 2026-09-23 the server reached `chzzk.naver.com`, but requests to `api.chzzk.naver.com` timed out, so no public live URL was obtained. The documented `live-detail` response can contain a stringified `livePlaybackJson` with HLS media paths, but that endpoint and any authorization requirements still need testing from this server. Current Streamlink CHZZK code also adds a `__bgda__` query value to some `.m4v` segment URLs; whether this relay needs a CHZZK-specific adapter for that behavior remains unverified. LL-HLS blocking reload query parameters (`_HLS_msn`, `_HLS_part`, `_HLS_skip`) are not forwarded from relay playlist requests and need testing if normal HLS is unavailable. Keep CHZZK URL acquisition and any necessary URL transformation in `chzzk/`, separate from the generic relay. See [Chrome integration notes](chzzk/README.md).
+The 2026-09-23 CHZZK access limitation below was resolved during later Windows integration. Public CHZZK HLS and LL-HLS playback, audio decoding, quality selection, and session cleanup were verified in isolated Chromium profiles on 2026-09-27. The current main-PC LAN deployment binds `192.168.0.5:18082` with HTTPS, accepts `192.168.0.2`, the legacy `.3` TCP forwarding path, and the server itself, and requires an API token for control requests. Extension 0.3.10 connects directly to `.5` and defaults to 1080p when available. The dedicated TLS certificate covers both `.5` and `.3` and must be trusted by the Windows user; see [메인 PC 설치와 사용법](MAIN-PC.md). See also [Chrome integration notes](chzzk/README.md) and [verification results](VERIFICATION.md).
 
 Local fixture measurement on 2026-09-23 (separate Node relay process; 1.31 MiB/s generated stream): baseline CPU ~1%, RSS 58 MiB; active CPU ~3%, RSS 64 MiB; after DELETE CPU ~0–1%, RSS 71 MiB, with zero sessions, clients, and upstream requests. `ss -tnp` showed one relay-to-upstream connection during playback and zero afterward. Counters reached zero within 1–5 ms after DELETE in these runs. Node retained some allocated memory after playback, but media traffic stopped. These figures are local loopback measurements, not real CHZZK throughput; CPU and RSS vary by host and Node runtime. A persistent small control process is simpler than per-session process startup and adds little idle CPU. The relay does no decoding, transcoding, or GPU work.

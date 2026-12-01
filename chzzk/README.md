@@ -1,6 +1,6 @@
 # CHZZK and Chrome integration handoff
 
-No CHZZK adapter or Chrome extension is installed yet. The relay remains generic. On 2026-09-23, the Linux server reached the CHZZK website but `api.chzzk.naver.com` timed out. No real CHZZK playback, CDN redirect, token expiry, or LL-HLS behavior has been verified.
+Update 2026-09-26: the CHZZK adapter and Chrome extension are implemented in `extension/`. Actual public HLS playback through the Linux relay was verified from Windows Chromium, including 1080p audio/video for three minutes, quality changes, session renewal, pause, navigation, tab close, and extension reload cleanup. See [installation](../MAIN-PC.md) and [verification scope](../VERIFICATION.md). The user's everyday Chrome profile and whole-machine native P2P traffic still need acceptance checks. The server's direct API request still times out; the extension obtains playback information using the Windows browser. The notes below are the original research and acceptance plan.
 
 ## Playback information
 
