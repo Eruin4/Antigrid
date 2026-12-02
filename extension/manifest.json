@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Antigrid — CHZZK 릴레이",
+  "version": "0.3.10",
+  "minimum_chrome_version": "120",
+  "description": "CHZZK 라이브를 비공개 HLS 릴레이로 재생합니다.",
+  "permissions": ["storage", "alarms", "declarativeNetRequest"],
+  "host_permissions": ["https://chzzk.naver.com/*", "https://api.chzzk.naver.com/*", "https://192.168.0.5/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "Antigrid 설정" },
+  "options_page": "options.html",
+  "content_scripts": [
+    { "matches": ["https://chzzk.naver.com/*"], "js": ["guard.js"], "run_at": "document_start", "world": "MAIN" },
+    { "matches": ["https://chzzk.naver.com/*"], "js": ["content.js"], "run_at": "document_start" }
+  ],
+  "declarative_net_request": { "rule_resources": [{ "id": "native", "enabled": true, "path": "rules.json" }] },
+  "web_accessible_resources": [{ "resources": ["player.html"], "matches": ["https://chzzk.naver.com/*"] }],
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; connect-src https://192.168.0.5:18082 https://api.chzzk.naver.com; media-src 'self' blob: data:; frame-ancestors https://chzzk.naver.com;" }
+}
