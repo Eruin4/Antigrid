@@ -1,0 +1,2 @@
+// This function handles incoming requests.
+function handle(request) { return route(request); }
