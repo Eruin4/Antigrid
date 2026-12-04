@@ -1,0 +1,144 @@
+{
+  "extensions": [
+    ".js",
+    ".mjs",
+    ".cjs"
+  ],
+  "exclude": [
+    ".git/**",
+    "node_modules/**",
+    ".runtime/**",
+    "vendor/**",
+    "dist/**",
+    "coverage/**",
+    "test/antislop-fixtures/**",
+    "**/*.min.js",
+    "**/.git/**",
+    "**/node_modules/**",
+    "**/.runtime/**",
+    "**/vendor/**",
+    "**/dist/**",
+    "**/coverage/**"
+  ],
+  "generated": "(?im)^\\s*(?://|/\\*|\\*)[^\\n]*(?:@generated|code generated .*do not edit)",
+  "ignore": "antislop:\\s*ignore\\b",
+  "license": "(?i)@license|copyright|SPDX-License-Identifier",
+  "rules": {
+    "obvious-comment": {
+      "severity": "warning",
+      "message": "Comment restates the adjacent operation",
+      "pairs": [
+        [
+          "(?i)^increment\\s+(?:the\\s+)?(\\w+)(?:\\s+by\\s+1)?[.!]?$",
+          "(?:\\b{0}\\s*\\+\\+|\\+\\+\\s*{0}\\b|\\b{0}\\s*\\+=\\s*1\\b)"
+        ],
+        [
+          "(?i)^return\\s+(?:the\\s+)?(\\w+)[.!]?$",
+          "\\breturn\\s+{0}\\s*;"
+        ],
+        [
+          "(?i)^(?:initialize|initialise|set)\\s+(?:the\\s+)?(\\w+)\\s+to\\s+(\\w+)[.!]?$",
+          "\\b{0}\\s*=\\s*{1}\\s*;"
+        ],
+        [
+          "(?i)^(?:log|print)\\s+(?:the\\s+)?(\\w+)[.!]?$",
+          "\\bconsole\\.(?:log|info)\\(\\s*{0}\\s*\\)"
+        ]
+      ]
+    },
+    "step-comment": {
+      "severity": "warning",
+      "message": "Numbered step comment",
+      "pattern": "(?i)^(?:step\\s+\\d+\\b|\\d+[.):]\\s+)"
+    },
+    "narrator-comment": {
+      "severity": "warning",
+      "message": "Narrator comment",
+      "pattern": "(?i)^(?:this|the)\\s+(?:function|method|class|module|code|block)\\s+(?:handles?|does|will|is|creates?|returns?|initializes?|processes?|checks?|sets?|gets?)\\b"
+    },
+    "divider-comment": {
+      "severity": "warning",
+      "message": "ASCII section divider",
+      "pattern": "^(?:[=*_~#/-]{3,}(?:\\s.*)?|[-=]{3,}.*[-=]{3,})$"
+    },
+    "hedging-comment": {
+      "severity": "warning",
+      "message": "Hedging comment",
+      "pattern": "(?i)\\b(?:should work|probably fine|might fail|hopefully works?)\\b"
+    },
+    "todo-marker": {
+      "severity": "warning",
+      "message": "Unresolved task marker",
+      "pattern": "\\b(?:TODO|FIXME|XXX)\\b"
+    },
+    "commented-code": {
+      "severity": "warning",
+      "message": "Commented-out JavaScript",
+      "pattern": "^(?:(?:const|let|var)\\s+\\w+\\s*=|(?:export\\s+)?(?:async\\s+)?function\\s+\\w+\\s*\\(|(?:if|for|while)\\s*\\(.+\\)\\s*\\{|return\\s+.+;\\s*$|[\\w.$]+\\s*\\([^;]*\\);\\s*$|[\\w.$]+\\s*(?:=|\\+=|-=)\\s*.+;\\s*$|[\\w.$]+(?:\\+\\+|--);\\s*$)"
+    },
+    "stub-body": {
+      "severity": "error",
+      "message": "Empty or placeholder function body",
+      "body": "^\\s*(?:return\\s*(?:null|undefined|\\{\\s*\\}|\\[\\s*\\])?\\s*;?)?\\s*$",
+      "literal": "(?i)\\b(?:not implemented|implement me|placeholder|stub)\\b"
+    },
+    "empty-catch": {
+      "severity": "warning",
+      "message": "Empty catch swallows a failure"
+    },
+    "silent-fallback": {
+      "severity": "warning",
+      "message": "Failure replaced with a silent default",
+      "body": "^\\s*(?:return\\s*(?:false|null|undefined|true|0|\\[\\s*\\]|\\{\\s*\\}|'(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\")?\\s*;?|(?:resolve|Promise\\s*\\.\\s*resolve)\\s*\\(\\s*(?:false|null|undefined|true|0|\\[\\s*\\]|\\{\\s*\\}|''|\"\")?\\s*\\)\\s*;?|break\\s*;?)\\s*$",
+      "expression": "^(?:false|null|undefined|true|0|''|\"\")$",
+      "event": "^(?:error|unhandledRejection)$",
+      "callbacks": {
+        "catch": 0,
+        "then": 1,
+        "on": 1,
+        "once": 1
+      },
+      "event_methods": [
+        "on",
+        "once"
+      ]
+    },
+    "generic-error": {
+      "severity": "warning",
+      "message": "Error message lacks operation context",
+      "literal": "(?i)^(?:error|failed|failure|something went wrong|an error occurred|unknown error)[.!]?$",
+      "context": "(?:\\b(?:Error|reject)\\s*\\(\\s*|\\bconsole\\s*\\.\\s*(?:error|warn)\\s*\\(\\s*|(?:\\berror|['\"]error['\"])\\s*:\\s*)$"
+    },
+    "dead-code": {
+      "severity": "warning",
+      "message": "Statically unreachable code",
+      "condition": "^(?:false|0)$",
+      "terminators": [
+        "return",
+        "throw",
+        "break",
+        "continue"
+      ]
+    },
+    "hardcoded-secret": {
+      "severity": "error",
+      "message": "Hardcoded secret-looking literal",
+      "keys": "(?i)^(?:api[_-]?token|api[_-]?key|access[_-]?token|auth[_-]?token|password|passwd|secret|client[_-]?secret|authorization|private[_-]?key)$",
+      "min_length": 8,
+      "kinds": [
+        {
+          "kind": "private-key",
+          "pattern": "-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"
+        },
+        {
+          "kind": "service-token",
+          "pattern": "(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|sk-(?:proj-)?[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{15,})"
+        },
+        {
+          "kind": "credential-url",
+          "pattern": "[a-z]+://[^/:\\s]+:[^/@\\s]+@"
+        }
+      ]
+    }
+  }
+}
