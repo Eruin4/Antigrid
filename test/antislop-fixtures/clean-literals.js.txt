@@ -1,0 +1,4 @@
+const prose = "// TODO: example";
+const pattern = /https?:\/\/[^/]+\/path/;
+const ratio = total / count;
+const html = `// Step 1: literal text`;

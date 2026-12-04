@@ -1,0 +1,4 @@
+class Source {
+  // antislop: ignore -- Subclasses must implement this abstract hook.
+  read() { throw new Error("not implemented"); }
+}

@@ -1,0 +1,2 @@
+try { load(); } catch { console.warn('Cannot load relay status'); return false; }
+work().catch(() => { console.warn('Cannot stop relay session'); });

@@ -1,0 +1,3 @@
+// Keep blocking reloads off the media connection pool to avoid head-of-line blocking.
+const agent = pool.playlists;
+function read() { try { return load(); } catch (error) { throw error; } }
