@@ -1,0 +1,1 @@
+function check() { try { load(); } catch { return false; } }
