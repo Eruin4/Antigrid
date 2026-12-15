@@ -1,0 +1,17 @@
+[package]
+name = "antigrid-hls-scan"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "antigrid_hls_scan"
+crate-type = ["cdylib"]
+
+[dependencies]
+memchr = "2"
+napi = { version = "3", default-features = false, features = ["napi8"] }
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"
