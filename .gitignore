@@ -3,3 +3,4 @@ node_modules/
 artifacts/
 extension/vendor/
 .runtime/
+/relay/hls_scan.node
