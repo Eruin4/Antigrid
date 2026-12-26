@@ -60,6 +60,17 @@ For private remote access, keep the Node listener on loopback and use an existin
 
 The relay rewrites playlist URI lines and `URI="..."` attributes, resolves relative URLs, and handles HLS `EXT-X-DEFINE` variables used in resource URLs. Resource URLs carry an opaque session-scoped token and a filename suffix for FFmpeg compatibility. There is no arbitrary `?url=` proxy. Each outbound request validates and pins DNS resolution, blocks non-public targets by default, and validates redirects. Manifests are capped at 2 MiB and media resources at 256 MiB; media is streamed in chunks. A session can register at most 10,000 resource URLs. All active upstream requests are aborted on downstream disconnect, session deletion, or idle expiry.
 
+### Rust manifest scanner
+
+The relay can load a Linux Node-API addon that locates URI fields in ASCII
+manifests. The JavaScript parser handles Unicode manifests, HLS variables,
+and installs without the addon.
+
+```sh
+cargo build --locked --release --manifest-path native/hls-scan/Cargo.toml
+install -m 755 native/hls-scan/target/release/libantigrid_hls_scan.so relay/hls_scan.node
+```
+
 ## Verify
 
 ```sh
